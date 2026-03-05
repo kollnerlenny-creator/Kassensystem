@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kassensystem</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            300: 'rgb(var(--primary-300) / <alpha-value>)',
+                            400: 'rgb(var(--primary-400) / <alpha-value>)',
+                            500: 'rgb(var(--primary-500) / <alpha-value>)',
+                            600: 'rgb(var(--primary-600) / <alpha-value>)',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root { 
+            font-family: 'Inter', sans-serif;
+            /* Default: Indigo */
+            --primary-300: 165 180 252;
+            --primary-400: 129 140 248;
+            --primary-500: 99 102 241;
+            --primary-600: 79 70 229;
+        }
+        body { background-color: #0f172a; color: #e2e8f0; user-select: none; -webkit-user-select: none; }
+        
+        .product-card {
+            background: linear-gradient(145deg, #1e293b, #111827);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .product-card:active { transform: scale(0.96); }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+
+        @keyframes pulse-glow {
+            0%, 100% { text-shadow: 0 0 20px rgb(var(--primary-500) / 0.5); transform: scale(1); }
+            50% { text-shadow: 0 0 40px rgb(var(--primary-500) / 0.8); transform: scale(1.05); }
+        }
+        .animate-pulse-glow { animation: pulse-glow 3s infinite ease-in-out; }
+
+        .num-btn {
+            background-color: #1e293b;
+            color: white;
+            font-size: 1.5rem;
+            font-weight: 600;
+            padding: 1.5rem;
+            border-radius: 1rem;
+            border: 1px solid #334155;
+            transition: all 0.1s;
+        }
+        .num-btn:active { background-color: #334155; transform: scale(0.95); }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- === SCREENSAVER === -->
+    <div id="screensaver" class="fixed inset-0 z-[100] bg-slate-950 flex flex-col items-center justify-center hidden transition-opacity duration-500 cursor-pointer">
+        <div class="text-center animate-pulse-glow">
+            <div class="bg-primary-600 w-32 h-32 rounded-3xl mx-auto flex items-center justify-center shadow-2xl shadow-primary-500/30 mb-8 dyn-main-icon-wrapper" data-icon-class="text-white w-20 h-20">
+                <i data-lucide="snowflake" class="text-white w-20 h-20"></i>
+            </div>
+            <h1 class="text-5xl font-black text-white tracking-tight mb-2 dyn-event-name">Veranstaltung</h1>
+            <p id="screensaverSubtitle" class="text-2xl text-primary-400 font-medium tracking-widest uppercase">GETRÄNKE</p>
+        </div>
+    </div>
+
+    <!-- === HEADER === -->
+    <header id="mainHeader" class="bg-slate-900/80 backdrop-blur-lg border-b border-slate-800 z-30 flex-none">
+        <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-primary-600 p-1.5 rounded-lg dyn-main-icon-wrapper" data-icon-class="text-white w-5 h-5">
+                    <i data-lucide="snowflake" class="text-white w-5 h-5"></i>
+                </div>
+                <h1 class="text-lg font-bold text-white"><span class="dyn-event-name">Veranstaltung</span> <span class="text-primary-400">System</span></h1>
+                <div id="activePosIndicator" class="ml-2 px-2 py-0.5 bg-slate-800 rounded text-[10px] font-bold text-primary-400 border border-primary-500/30 uppercase tracking-widest">GETRÄNKE</div>
+            </div>
+            
+            <nav class="flex bg-slate-800/50 p-1 rounded-xl border border-slate-700/50 overflow-x-auto">
+                <button onclick="setView('order')" id="nav-order" class="whitespace-nowrap px-4 py-1.5 text-sm font-medium rounded-lg transition-all bg-primary-600 text-white">Verkauf</button>
+                <button onclick="setView('customer-select')" id="nav-customer-select" class="whitespace-nowrap px-4 py-1.5 text-sm font-medium rounded-lg transition-all text-slate-400">Kundenansicht</button>
+                <button onclick="setView('dashboard')" id="nav-dashboard" class="whitespace-nowrap px-4 py-1.5 text-sm font-medium rounded-lg transition-all text-slate-400">Dashboard</button>
+                <button onclick="setView('history')" id="nav-history" class="whitespace-nowrap px-4 py-1.5 text-sm font-medium rounded-lg transition-all text-slate-400">Historie</button>
+                <button onclick="requirePin('inventory')" id="nav-inventory" class="whitespace-nowrap px-4 py-1.5 text-sm font-medium rounded-lg transition-all text-slate-400">Inventar</button>
+                <button onclick="requirePin('settings')" id="nav-settings" class="whitespace-nowrap px-4 py-1.5 text-sm font-medium rounded-lg transition-all text-slate-400"><i data-lucide="settings" class="w-4 h-4 inline"></i></button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- === MAIN CONTENT === -->
+    <main class="flex-grow relative max-w-7xl w-full mx-auto overflow-hidden">
+        
+        <div id="toast" class="absolute top-4 right-4 translate-x-[150%] transition-transform duration-300 z-[70] bg-slate-800 text-white px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 border border-primary-500">
+            <i data-lucide="info" class="w-5 h-5 text-primary-400"></i>
+            <span id="toastMsg" class="font-medium">Meldung</span>
+        </div>
+
+        <!-- VIEW: VERKAUF -->
+        <section id="orderView" class="view-section h-full flex flex-col md:flex-row gap-0 md:gap-6 p-2 md:p-6">
+            <div class="flex-1 flex flex-col min-h-0">
+                <div class="flex gap-2 mb-4 bg-slate-800/30 p-1 rounded-xl w-fit border border-slate-700/50">
+                    <button onclick="setPOS(1)" id="pos-btn-1" class="px-4 py-2 rounded-lg text-xs font-bold transition-all bg-primary-600 text-white">GETRÄNKE</button>
+                    <button onclick="setPOS(2)" id="pos-btn-2" class="px-4 py-2 rounded-lg text-xs font-bold transition-all text-slate-400">SPEISEN</button>
+                </div>
+                <div id="productGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 overflow-y-auto custom-scrollbar pr-2 pb-24"></div>
+            </div>
+
+            <div class="md:w-96 flex-none bg-slate-800/50 md:rounded-3xl border border-slate-700 flex flex-col shadow-2xl overflow-hidden">
+                <div class="p-5 border-b border-slate-700 flex justify-between items-center">
+                    <span class="font-bold text-primary-300">Warenkorb</span>
+                    <button onclick="clearCart()" class="text-xs text-rose-400 font-medium px-2 py-1 hover:bg-rose-500/10 rounded">Leeren</button>
+                </div>
+                <div id="cartItemsList" class="flex-grow overflow-y-auto p-4 space-y-2 custom-scrollbar"></div>
+                <div class="p-6 bg-slate-900/50 border-t border-slate-700">
+                    <div class="flex justify-between items-end mb-4">
+                        <span class="text-slate-400 text-sm">Gesamtsumme</span>
+                        <span id="cartTotalDisplay" class="text-3xl font-bold text-white">0,00 €</span>
+                    </div>
+                    <button id="payBtn" onclick="showPaymentModal()" disabled class="w-full bg-primary-600 py-4 rounded-xl text-xl font-bold disabled:opacity-30 disabled:grayscale transition-all shadow-lg shadow-primary-500/20 active:scale-95">
+                        Kassieren
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW: KUNDENANSICHT SELECTION -->
+        <section id="customer-selectView" class="view-section hidden h-full flex flex-col items-center justify-center p-10">
+            <h2 class="text-3xl font-black text-white mb-8 text-center">Kundenansicht öffnen für:</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full max-w-2xl">
+                <button onclick="openCustomerView(1)" class="bg-slate-800 hover:bg-primary-600 border border-slate-700 p-10 rounded-3xl group transition-all">
+                    <i data-lucide="cup-soda" class="w-12 h-12 text-primary-400 group-hover:text-white mb-4 mx-auto"></i>
+                    <span class="block text-2xl font-bold text-white">Kasse GETRÄNKE</span>
+                </button>
+                <button onclick="openCustomerView(2)" class="bg-slate-800 hover:bg-primary-600 border border-slate-700 p-10 rounded-3xl group transition-all">
+                    <i data-lucide="utensils" class="w-12 h-12 text-primary-400 group-hover:text-white mb-4 mx-auto"></i>
+                    <span class="block text-2xl font-bold text-white">Kasse SPEISEN</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- VIEW: KUNDENANSICHT -->
+        <section id="customerView" class="view-section hidden h-full w-full bg-slate-950 flex flex-col items-center justify-center relative">
+            <button onclick="setView('order')" class="absolute top-4 right-4 z-[60] p-2 text-slate-800 hover:text-slate-600 transition-colors">
+                <i data-lucide="log-out" class="w-6 h-6"></i>
+            </button>
+            
+            <div id="customerScreensaver" class="absolute inset-0 bg-slate-950 z-20 flex flex-col items-center justify-center transition-opacity duration-700">
+                <div class="text-center animate-pulse-glow">
+                    <div class="bg-primary-600 w-32 h-32 rounded-[2rem] mx-auto flex items-center justify-center shadow-2xl shadow-primary-500/20 mb-8 dyn-main-icon-wrapper" data-icon-class="text-white w-20 h-20">
+                        <i data-lucide="snowflake" class="text-white w-20 h-20"></i>
+                    </div>
+                    <h1 class="text-5xl font-black text-white tracking-tighter mb-2 dyn-event-name">Veranstaltung</h1>
+                    <p id="custSaverSubtitle" class="text-2xl text-primary-400 font-bold uppercase tracking-widest">Kasse Getränke</p>
+                </div>
+            </div>
+
+            <div class="w-full max-w-3xl p-6 flex flex-col h-full z-10">
+                <div class="flex justify-between items-center mb-6">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 bg-primary-600 rounded-lg flex items-center justify-center"><i data-lucide="shopping-cart" class="text-white w-5 h-5"></i></div>
+                        <h2 class="text-2xl font-black text-white">Ihre Bestellung</h2>
+                    </div>
+                    <div id="customerPosTag" class="text-primary-500 font-bold uppercase tracking-widest text-sm">GETRÄNKE</div>
+                </div>
+                
+                <div class="flex flex-col h-full gap-4 overflow-hidden">
+                    <div id="customerCartItems" class="flex-grow space-y-2 overflow-y-auto custom-scrollbar pr-2"></div>
+                    
+                    <div id="customerPaymentOverlay" class="hidden bg-slate-900 border-2 border-primary-500 rounded-[2rem] p-6 shadow-2xl shadow-primary-500/10">
+                        <div class="grid grid-cols-2 gap-6">
+                            <div>
+                                <p class="text-slate-500 font-bold uppercase tracking-widest text-[10px] mb-1">Gegeben</p>
+                                <p id="customerGiven" class="text-4xl font-mono font-black text-white">0,00 €</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-slate-500 font-bold uppercase tracking-widest text-[10px] mb-1">Rückgeld</p>
+                                <p id="customerChange" class="text-4xl font-mono font-black text-emerald-400">0,00 €</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-800 flex justify-between items-end">
+                        <div>
+                            <p class="text-slate-500 font-bold uppercase tracking-widest text-xs mb-1">Gesamtsumme</p>
+                            <p id="customerTotal" class="text-6xl font-black text-white tracking-tighter">0,00 €</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW: DASHBOARD -->
+        <section id="dashboardView" class="view-section hidden h-full overflow-y-auto p-6 md:p-10">
+            <div class="max-w-4xl mx-auto space-y-8 pb-20">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-2xl font-bold text-white">Finanzübersicht</h2>
+                    <div class="flex items-center gap-2 bg-slate-800 p-2 rounded-xl border border-slate-700">
+                        <span class="text-xs font-bold text-slate-400 px-2 uppercase tracking-wider">Einkaufskosten (€):</span>
+                        <input type="number" id="purchaseCostInput" value="0" step="0.01" oninput="updateDashboardStats()" class="w-24 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white text-sm outline-none focus:border-primary-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Brutto-Umsatz</p>
+                        <h3 class="text-3xl font-black text-white" id="statRevenue">0,00 €</h3>
+                    </div>
+                    <div class="bg-slate-800 p-6 rounded-2xl border border-primary-500/30 ring-1 ring-primary-500/20">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Reingewinn (Netto)</p>
+                        <h3 class="text-3xl font-black text-emerald-400" id="statProfit">0,00 €</h3>
+                    </div>
+                    <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700">
+                        <p class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Anzahl Verkäufe</p>
+                        <h3 class="text-3xl font-black text-sky-400" id="statCount">0</h3>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW: HISTORY -->
+        <section id="historyView" class="view-section hidden h-full overflow-y-auto p-6 md:p-10">
+            <div class="max-w-3xl mx-auto">
+                <div class="flex justify-between items-center mb-8">
+                    <h2 class="text-2xl font-bold text-white flex items-center gap-3"><i data-lucide="history" class="text-primary-400"></i> Buchungsverlauf</h2>
+                    <span id="historyCount" class="bg-slate-800 px-4 py-1.5 rounded-full text-slate-400 text-sm font-medium">0 Buchungen</span>
+                </div>
+                <div id="historyList" class="space-y-4 pb-32"></div>
+            </div>
+        </section>
+
+        <!-- VIEW: INVENTORY -->
+        <section id="inventoryView" class="view-section hidden h-full overflow-y-auto p-6 md:p-10">
+             <div class="max-w-3xl mx-auto space-y-8">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-2xl font-bold text-white">Bestandsverwaltung</h2>
+                    <button onclick="showConfirm('Alles löschen?', 'Alle Verkäufe und Bestände werden entfernt!', resetApp)" class="text-xs bg-rose-500/10 text-rose-500 px-3 py-1.5 rounded-lg border border-rose-500/20">System Reset</button>
+                </div>
+                
+                <!-- Formular Block -->
+                <div class="bg-slate-800 p-6 rounded-2xl border border-primary-500/30">
+                    <h3 id="formTitle" class="text-sm font-bold text-primary-400 uppercase tracking-widest mb-4">Neuer Artikel</h3>
+                    
+                    <div class="flex gap-4 mb-4 bg-slate-900/50 p-3 rounded-xl border border-slate-700 overflow-x-auto">
+                        <span class="text-sm font-bold text-slate-400 my-auto whitespace-nowrap">Kasse:</span>
+                        <div class="flex items-center gap-4">
+                            <label class="flex items-center gap-2 cursor-pointer whitespace-nowrap"><input type="radio" name="invPos" value="0" checked class="accent-primary-500"> Alle</label>
+                            <label class="flex items-center gap-2 cursor-pointer whitespace-nowrap"><input type="radio" name="invPos" value="1" class="accent-primary-500"> Getränke</label>
+                            <label class="flex items-center gap-2 cursor-pointer whitespace-nowrap"><input type="radio" name="invPos" value="2" class="accent-primary-500"> Speisen</label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <input type="text" id="invName" placeholder="Produktname" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white outline-none focus:border-primary-500">
+                        <div class="flex items-center gap-3 px-4 bg-slate-900 rounded-xl border border-slate-700">
+                            <input type="checkbox" id="invHasVar" onchange="toggleInvInputs()" class="w-5 h-5 accent-primary-500">
+                            <label for="invHasVar" class="text-sm text-slate-400 font-medium cursor-pointer">Varianten (S/L)</label>
+                        </div>
+                    </div>
+                    <div id="invSingleInputs" class="grid grid-cols-2 gap-4 mb-4">
+                        <input type="number" id="invPrice" placeholder="Preis €" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white outline-none">
+                        <input type="number" id="invStock" placeholder="Vorrat" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white outline-none">
+                    </div>
+                    <div id="invVarInputs" class="hidden grid grid-cols-2 gap-4 mb-4 p-4 bg-slate-900/50 rounded-xl">
+                        <div class="space-y-2"><p class="text-xs font-bold text-slate-500">Klein (S)</p><input type="number" id="invPriceS" placeholder="€" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"><input type="number" id="invStockS" placeholder="Vorrat" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"></div>
+                        <div class="space-y-2"><p class="text-xs font-bold text-slate-500">Groß (L)</p><input type="number" id="invPriceL" placeholder="€" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"><input type="number" id="invStockL" placeholder="Vorrat" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"></div>
+                    </div>
+                    <button id="saveBtn" onclick="saveProduct()" class="w-full bg-emerald-600 py-3.5 rounded-xl text-white font-bold hover:bg-emerald-500">Speichern</button>
+                    <button id="cancelEditBtn" onclick="resetForm()" class="hidden w-full mt-2 text-slate-500 py-2">Abbrechen</button>
+                </div>
+
+                <!-- Bestandsliste -->
+                <div id="inventoryList" class="space-y-3 pb-32"></div>
+            </div>
+        </section>
+
+        <!-- VIEW: SETTINGS -->
+        <section id="settingsView" class="view-section hidden h-full overflow-y-auto p-6 md:p-10">
+             <div class="max-w-2xl mx-auto space-y-8">
+                <h2 class="text-2xl font-bold text-white">System-Einstellungen</h2>
+                
+                <div class="bg-slate-800 p-6 rounded-2xl border border-primary-500/30 space-y-6">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-400 mb-2">Veranstaltungsname</label>
+                        <input type="text" id="setEventName" placeholder="Z.B. Winterball 2026, Sommerfest..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white outline-none focus:border-primary-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-400 mb-2">Haupt-Icon</label>
+                        <select id="setIcon" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white outline-none focus:border-primary-500">
+                            <option value="snowflake">Schneeflocke (Winter)</option>
+                            <option value="party-popper">Party / Konfetti</option>
+                            <option value="beer">Bierkrug (Oktoberfest etc.)</option>
+                            <option value="wine">Weinglas</option>
+                            <option value="music">Musiknote</option>
+                            <option value="star">Stern</option>
+                            <option value="ticket">Ticket</option>
+                            <option value="tent">Zelt / Festival</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-400 mb-2">Farbthema</label>
+                        <div class="flex flex-wrap gap-4">
+                            <button onclick="selectColor('indigo')" id="color-indigo" class="w-12 h-12 rounded-full bg-indigo-500 ring-2 ring-offset-4 ring-offset-slate-800 ring-transparent transition-all hover:scale-110"></button>
+                            <button onclick="selectColor('rose')" id="color-rose" class="w-12 h-12 rounded-full bg-rose-500 ring-2 ring-offset-4 ring-offset-slate-800 ring-transparent transition-all hover:scale-110"></button>
+                            <button onclick="selectColor('emerald')" id="color-emerald" class="w-12 h-12 rounded-full bg-emerald-500 ring-2 ring-offset-4 ring-offset-slate-800 ring-transparent transition-all hover:scale-110"></button>
+                            <button onclick="selectColor('amber')" id="color-amber" class="w-12 h-12 rounded-full bg-amber-500 ring-2 ring-offset-4 ring-offset-slate-800 ring-transparent transition-all hover:scale-110"></button>
+                            <button onclick="selectColor('purple')" id="color-purple" class="w-12 h-12 rounded-full bg-purple-500 ring-2 ring-offset-4 ring-offset-slate-800 ring-transparent transition-all hover:scale-110"></button>
+                        </div>
+                    </div>
+                    
+                    <button onclick="saveSettings()" class="w-full bg-primary-600 py-3.5 mt-4 rounded-xl text-white font-bold transition-all active:scale-95">Einstellungen anwenden & speichern</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- === MODALS === -->
+    <div id="pinModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-xl hidden z-[80] flex items-center justify-center p-4 transition-all opacity-0">
+        <div class="max-w-sm w-full space-y-8">
+            <div class="text-center">
+                <h2 class="text-2xl font-bold text-white">PIN erforderlich</h2>
+                <div class="flex justify-center gap-4 mt-6">
+                    <div id="pinDot1" class="w-4 h-4 rounded-full border-2 border-slate-700"></div>
+                    <div id="pinDot2" class="w-4 h-4 rounded-full border-2 border-slate-700"></div>
+                    <div id="pinDot3" class="w-4 h-4 rounded-full border-2 border-slate-700"></div>
+                    <div id="pinDot4" class="w-4 h-4 rounded-full border-2 border-slate-700"></div>
+                </div>
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+                <button onclick="addPin(1)" class="num-btn">1</button><button onclick="addPin(2)" class="num-btn">2</button><button onclick="addPin(3)" class="num-btn">3</button>
+                <button onclick="addPin(4)" class="num-btn">4</button><button onclick="addPin(5)" class="num-btn">5</button><button onclick="addPin(6)" class="num-btn">6</button>
+                <button onclick="addPin(7)" class="num-btn">7</button><button onclick="addPin(8)" class="num-btn">8</button><button onclick="addPin(9)" class="num-btn">9</button>
+                <button onclick="closeModal('pinModal')" class="num-btn text-rose-500"><i data-lucide="x" class="mx-auto"></i></button><button onclick="addPin(0)" class="num-btn">0</button><button onclick="clearPin()" class="num-btn text-slate-400"><i data-lucide="delete" class="mx-auto"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="sizeModal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md hidden z-[60] flex items-center justify-center p-4 transition-all opacity-0">
+        <div class="bg-slate-800 rounded-3xl p-8 max-w-sm w-full border border-slate-700">
+            <h3 class="text-2xl font-bold text-white text-center mb-8">Größe wählen</h3>
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="chooseSize('small')" class="bg-slate-700 rounded-2xl p-6 flex flex-col items-center gap-2"><span class="font-bold text-white">KLEIN</span><span id="priceSDisplay" class="text-primary-300">0.00€</span></button>
+                <button onclick="chooseSize('large')" class="bg-slate-700 rounded-2xl p-6 flex flex-col items-center gap-2"><span class="font-bold text-white">GROSS</span><span id="priceLDisplay" class="text-primary-300">0.00€</span></button>
+            </div>
+            <button onclick="closeModal('sizeModal')" class="w-full mt-8 text-slate-500">Abbrechen</button>
+        </div>
+    </div>
+
+    <div id="paymentModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-2xl hidden z-[70] flex items-center justify-center p-4 transition-all opacity-0">
+        <div class="max-w-4xl w-full bg-slate-900 rounded-3xl border border-slate-700 flex flex-col md:flex-row overflow-hidden">
+            <div class="p-8 md:w-2/5 border-r border-slate-800 flex flex-col justify-between">
+                <div><h2 id="payTotalDisplay" class="text-6xl font-black text-white mb-6">0,00 €</h2>
+                    <div class="space-y-4">
+                        <div class="bg-slate-800 p-4 rounded-xl"><p class="text-xs text-slate-500 uppercase mb-1">Gegeben</p><div class="text-4xl font-mono font-bold text-white text-right" id="payInputDisplay">0 €</div></div>
+                        <div class="bg-slate-800 p-4 rounded-xl"><p class="text-xs text-slate-500 uppercase mb-1">Rückgeld</p><div class="text-4xl font-mono font-bold text-emerald-400 text-right" id="changeDisplay">0,00 €</div></div>
+                    </div>
+                </div>
+                <button onclick="closePaymentModal()" class="text-slate-500 font-bold mt-4">Abbrechen</button>
+            </div>
+            <div class="p-8 flex-grow">
+                <div class="grid grid-cols-4 gap-2 mb-4"><button onclick="setQuickCash(5)" class="bg-slate-700 py-3 rounded-lg font-bold text-amber-400">5€</button><button onclick="setQuickCash(10)" class="bg-slate-700 py-3 rounded-lg font-bold text-amber-400">10€</button><button onclick="setQuickCash(20)" class="bg-slate-700 py-3 rounded-lg font-bold text-amber-400">20€</button><button onclick="setQuickCash(50)" class="bg-slate-700 py-3 rounded-lg font-bold text-amber-400">50€</button></div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="addPayNum(7)" class="num-btn">7</button><button onclick="addPayNum(8)" class="num-btn">8</button><button onclick="addPayNum(9)" class="num-btn">9</button>
+                    <button onclick="addPayNum(4)" class="num-btn">4</button><button onclick="addPayNum(5)" class="num-btn">5</button><button onclick="addPayNum(6)" class="num-btn">6</button>
+                    <button onclick="addPayNum(1)" class="num-btn">1</button><button onclick="addPayNum(2)" class="num-btn">2</button><button onclick="addPayNum(3)" class="num-btn">3</button>
+                    <button onclick="clearPayNum()" class="num-btn text-rose-500"><i data-lucide="delete" class="mx-auto"></i></button><button onclick="addPayNum(0)" class="num-btn">0</button><button onclick="addPayNum('.')" class="num-btn">,</button>
+                </div>
+                <button id="confirmBtn" onclick="processSale()" disabled class="w-full bg-primary-600 py-4 mt-6 rounded-2xl text-2xl font-bold text-white">Buchen</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="confirmModal" class="fixed inset-0 bg-black/80 hidden z-[90] flex items-center justify-center p-6 transition-all opacity-0">
+        <div class="bg-slate-800 p-8 rounded-3xl max-w-sm w-full border border-slate-700 shadow-2xl">
+            <h3 id="confTitle" class="text-xl font-bold text-white mb-2">Bestätigen</h3><p id="confMsg" class="text-slate-400 mb-8">...</p>
+            <div class="flex gap-3"><button onclick="closeModal('confirmModal')" class="flex-1 py-3 text-slate-500 font-bold">Abbrechen</button><button id="confActionBtn" class="flex-1 bg-rose-600 py-3 rounded-xl text-white font-bold">Bestätigen</button></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, updateDoc, writeBatch, serverTimestamp, deleteDoc, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'kasse-universal-v1';
+       const firebaseConfig = {
+  apiKey: "AIzaSyA_mNbAocwk6zB5u2hJF17rHfdc9CXT62w",
+  authDomain: "kassensystem-1fbdc.firebaseapp.com",
+  projectId: "kassensystem-1fbdc",
+  storageBucket: "kassensystem-1fbdc.firebasestorage.app",
+  messagingSenderId: "522540243178",
+  appId: "1:522540243178:web:d1695707f0893a78865f93"
+};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId;
+        const PATH = `/artifacts/${appId}/public/data`;
+        
+        let inventory = {};
+        let orders = [];
+        let currentPin = "";
+        let pinDestination = 'inventory';
+        let payInput = "";
+        let payTotal = 0;
+        let idleTimer = 0;
+        let selectedProductForVar = null;
+        let currentView = 'order';
+        let currentPos = 1; 
+        let currentCustomerPos = 1;
+        let customerSyncUnsubscribe = null;
+        let localCart = [];
+
+        // Universal Settings Colors
+        let activeColor = 'indigo';
+        const colorMap = {
+            indigo: { 300: '165 180 252', 400: '129 140 248', 500: '99 102 241', 600: '79 70 229' },
+            rose: { 300: '253 164 175', 400: '251 113 133', 500: '244 63 94', 600: '225 29 72' },
+            emerald: { 300: '110 231 183', 400: '52 211 153', 500: '16 185 129', 600: '5 150 105' },
+            amber: { 300: '252 211 77', 400: '251 191 36', 500: '245 158 11', 600: '217 119 6' },
+            purple: { 300: '216 180 254', 400: '192 132 252', 500: '168 85 247', 600: '147 51 234' }
+        };
+
+        async function init() {
+            if (!firebaseConfig) return;
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            if (initialAuthToken) await signInWithCustomToken(auth, initialAuthToken);
+            else await signInAnonymously(auth);
+
+            onAuthStateChanged(auth, u => {
+                if(u) {
+                    userId = u.uid;
+                    startDataListeners();
+                    startScreensaverTimer();
+                    const savedCost = localStorage.getItem('purchase_cost');
+                    if(savedCost) document.getElementById('purchaseCostInput').value = savedCost;
+                }
+            });
+        }
+
+        // SETTINGS & CONFIG LOGIC
+        function applySettings(config) {
+            const title = config.eventName || "Veranstaltung";
+            document.title = title + " Kasse";
+            document.querySelectorAll('.dyn-event-name').forEach(el => el.textContent = title);
+            document.getElementById('setEventName').value = title;
+
+            const icon = config.mainIcon || "snowflake";
+            document.getElementById('setIcon').value = icon;
+            document.querySelectorAll('.dyn-main-icon-wrapper').forEach(wrapper => {
+                const classes = wrapper.getAttribute('data-icon-class');
+                wrapper.innerHTML = `<i data-lucide="${icon}" class="${classes}"></i>`;
+            });
+            lucide.createIcons();
+
+            activeColor = config.themeColor || "indigo";
+            const root = document.documentElement;
+            const c = colorMap[activeColor];
+            if(c) {
+                root.style.setProperty('--primary-300', c[300]);
+                root.style.setProperty('--primary-400', c[400]);
+                root.style.setProperty('--primary-500', c[500]);
+                root.style.setProperty('--primary-600', c[600]);
+            }
+            updateColorSelectionUI();
+        }
+
+        window.selectColor = (c) => {
+            activeColor = c;
+            updateColorSelectionUI();
+        }
+
+        function updateColorSelectionUI() {
+            ['indigo','rose','emerald','amber','purple'].forEach(c => {
+                const el = document.getElementById('color-'+c);
+                if(el) {
+                    if(c === activeColor) el.classList.replace('ring-transparent', 'ring-white');
+                    else el.classList.replace('ring-white', 'ring-transparent');
+                }
+            });
+        }
+
+        window.saveSettings = async () => {
+            const newConfig = {
+                eventName: document.getElementById('setEventName').value,
+                mainIcon: document.getElementById('setIcon').value,
+                themeColor: activeColor
+            };
+            await setDoc(doc(db, PATH, 'settings', 'config'), newConfig);
+            toast("Einstellungen angewendet!");
+        }
+
+        function getPosName(num) { return num === 1 ? "GETRÄNKE" : "SPEISEN"; }
+
+        window.setPOS = (num) => {
+            currentPos = num;
+            const posName = getPosName(num);
+            document.getElementById('pos-btn-1').className = num === 1 ? "px-4 py-2 rounded-lg text-xs font-bold transition-all bg-primary-600 text-white" : "px-4 py-2 rounded-lg text-xs font-bold transition-all text-slate-400";
+            document.getElementById('pos-btn-2').className = num === 2 ? "px-4 py-2 rounded-lg text-xs font-bold transition-all bg-primary-600 text-white" : "px-4 py-2 rounded-lg text-xs font-bold transition-all text-slate-400";
+            document.getElementById('activePosIndicator').textContent = posName;
+            document.getElementById('screensaverSubtitle').textContent = posName;
+            localCart = [];
+            updateCartUI();
+            renderProductGrid();
+        };
+
+        window.openCustomerView = (num) => {
+            currentCustomerPos = num;
+            document.getElementById('customerPosTag').textContent = getPosName(num);
+            document.getElementById('custSaverSubtitle').textContent = "KASSE " + getPosName(num);
+            if(customerSyncUnsubscribe) customerSyncUnsubscribe();
+            customerSyncUnsubscribe = onSnapshot(doc(db, PATH, 'sync', `cart_pos_${num}`), docSnap => {
+                if(docSnap.exists()) renderCustomerCart(docSnap.data());
+                else renderCustomerCart({ items: [], total: 0 });
+            }, (e) => console.error(e));
+            setView('customer');
+        };
+
+        function renderCustomerCart(data) {
+            const items = data.items || [];
+            const total = data.total || 0;
+            const saver = document.getElementById('customerScreensaver');
+            const list = document.getElementById('customerCartItems');
+            const overlay = document.getElementById('customerPaymentOverlay');
+            
+            if(items.length > 0 || data.isPaying) saver.classList.add('opacity-0', 'pointer-events-none');
+            else saver.classList.remove('opacity-0', 'pointer-events-none');
+
+            list.innerHTML = '';
+            if(!data.isPaying) {
+                list.classList.remove('hidden');
+                items.forEach(item => {
+                    const div = document.createElement('div');
+                    div.className = "flex justify-between items-center px-4 py-2.5 bg-slate-900 border border-slate-800 rounded-2xl animate-in fade-in zoom-in-95 duration-200";
+                    div.innerHTML = `<span class="text-lg font-bold text-white">${item.count}x ${item.name}</span><span class="text-lg font-mono font-bold text-primary-400">${(item.price * item.count).toFixed(2)} €</span>`;
+                    list.appendChild(div);
+                });
+            } else { list.classList.add('hidden'); }
+
+            if(data.isPaying) {
+                overlay.classList.remove('hidden');
+                document.getElementById('customerGiven').textContent = (data.given || 0).toFixed(2) + ' €';
+                document.getElementById('customerChange').textContent = (data.change || 0).toFixed(2) + ' €';
+            } else { overlay.classList.add('hidden'); }
+            document.getElementById('customerTotal').textContent = total.toFixed(2) + ' €';
+        }
+
+        window.addToCart = (name, price, isVariant, isLarge, parent) => {
+            const existing = localCart.find(i => i.name === name);
+            if(existing) { existing.count++; } 
+            else { localCart.push({ name, price, isVariant, isLarge, parent: parent || name, count: 1 }); }
+            syncCartToFirebase(false); 
+            updateCartUI();
+        };
+
+        window.remFromCart = (idx) => { 
+            if(localCart[idx].count > 1) { localCart[idx].count--; } 
+            else { localCart.splice(idx,1); }
+            syncCartToFirebase(false); 
+            updateCartUI(); 
+        };
+
+        window.clearCart = () => { localCart = []; syncCartToFirebase(false); updateCartUI(); };
+
+        async function syncCartToFirebase(isPaying = false) {
+            const total = localCart.reduce((a,b) => a + (b.price * b.count), 0);
+            const given = parseFloat(payInput) || 0;
+            await setDoc(doc(db, PATH, 'sync', `cart_pos_${currentPos}`), { 
+                items: localCart, 
+                total: total, 
+                isPaying: isPaying,
+                given: given,
+                change: given - total,
+                lastUpdate: serverTimestamp() 
+            });
+        }
+
+        window.updateCartUI = () => {
+            const list = document.getElementById('cartItemsList'); list.innerHTML = '';
+            payTotal = 0;
+            localCart.forEach((item, idx) => {
+                const subtotal = item.price * item.count;
+                payTotal += subtotal;
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center bg-slate-700/30 p-3 rounded-xl border border-slate-700/50";
+                div.innerHTML = `<div class="flex flex-col"><span class="text-sm font-bold text-white">${item.count}x ${item.name}</span><span class="text-[10px] text-slate-500">${subtotal.toFixed(2)}€</span></div><button onclick="remFromCart(${idx})" class="text-rose-500 p-2"><i data-lucide="minus-circle" class="w-4 h-4"></i></button>`;
+                list.appendChild(div);
+            });
+            document.getElementById('cartTotalDisplay').textContent = payTotal.toFixed(2) + ' €';
+            document.getElementById('payBtn').disabled = localCart.length === 0;
+            lucide.createIcons();
+        };
+
+        window.deleteOrder = (id) => {
+            showConfirm('Stornieren?', 'Verkauf wird rückgängig gemacht. Bestände werden wieder erhöht.', async () => {
+                try {
+                    const snap = await getDoc(doc(db, PATH, 'orders', id));
+                    if (!snap.exists()) return;
+                    const orderData = snap.data();
+                    const batch = writeBatch(db);
+                    if (orderData.items) {
+                        orderData.items.forEach(item => {
+                            const invRef = doc(db, PATH, 'inventory', item.parent);
+                            const count = item.count || 1;
+                            if (item.isVariant) batch.update(invRef, item.isLarge ? {stockL: increment(count)} : {stockS: increment(count)});
+                            else batch.update(invRef, {stock: increment(count)});
+                        });
+                    }
+                    batch.delete(doc(db, PATH, 'orders', id));
+                    await batch.commit();
+                    toast("Storniert!");
+                } catch (e) { toast("Fehler"); }
+            });
+        };
+
+        window.showPaymentModal = () => { payInput = ""; updatePayUI(); document.getElementById('payTotalDisplay').textContent = payTotal.toFixed(2) + ' €'; openModal('paymentModal'); syncCartToFirebase(true); };
+        window.closePaymentModal = () => { closeModal('paymentModal'); syncCartToFirebase(false); };
+        window.addPayNum = (n) => { payInput += n; updatePayUI(); syncCartToFirebase(true); };
+        window.clearPayNum = () => { payInput = ""; updatePayUI(); syncCartToFirebase(true); };
+        window.setQuickCash = (v) => { payInput = v.toString(); updatePayUI(); syncCartToFirebase(true); };
+
+        function updatePayUI() { 
+            const g = parseFloat(payInput) || 0; const diff = g - payTotal;
+            document.getElementById('payInputDisplay').textContent = (payInput || '0') + ' €';
+            document.getElementById('changeDisplay').textContent = diff >= 0 ? diff.toFixed(2) + ' €' : '---';
+            document.getElementById('confirmBtn').disabled = g < payTotal;
+        }
+
+        window.processSale = async () => {
+            const batch = writeBatch(db);
+            const orderRef = doc(collection(db, PATH, 'orders'));
+            batch.set(orderRef, { items: localCart, total: payTotal, timestamp: serverTimestamp(), pos: currentPos });
+            localCart.forEach(item => {
+                const invRef = doc(db, PATH, 'inventory', item.parent);
+                const count = item.count;
+                batch.update(invRef, item.isVariant ? (item.isLarge ? {stockL: increment(-count)} : {stockS: increment(-count)}) : {stock: increment(-count)});
+            });
+            await batch.commit();
+            localCart = []; payInput = ""; syncCartToFirebase(false); updateCartUI();
+            closeModal('paymentModal'); toast("Gebucht!");
+        };
+
+        function startDataListeners() {
+            // Listen for global settings
+            onSnapshot(doc(db, PATH, 'settings', 'config'), snap => {
+                if(snap.exists()) applySettings(snap.data());
+                else applySettings({ eventName: "Veranstaltung", themeColor: "indigo", mainIcon: "snowflake" });
+            });
+
+            onSnapshot(collection(db, PATH, 'inventory'), snap => {
+                inventory = {}; snap.forEach(d => inventory[d.id] = d.data());
+                renderProductGrid(); renderInventoryList();
+            });
+            
+            onSnapshot(collection(db, PATH, 'orders'), snap => {
+                orders = []; snap.forEach(d => orders.push({id: d.id, ...d.data()}));
+                updateDashboardStats(); renderHistory();
+            });
+        }
+
+        window.renderProductGrid = () => {
+            const grid = document.getElementById('productGrid'); grid.innerHTML = '';
+            Object.keys(inventory).sort().forEach(name => {
+                const item = inventory[name];
+                if ((item.assignedPos || 0) === 0 || item.assignedPos === currentPos) {
+                    const card = document.createElement('div');
+                    card.className = `product-card p-5 rounded-2xl flex flex-col justify-between h-44 cursor-pointer border border-slate-700/50`;
+                    card.onclick = () => {
+                        if(item.hasVariants) { selectedProductForVar = name; openModal('sizeModal'); document.getElementById('priceSDisplay').textContent = item.priceS+'€'; document.getElementById('priceLDisplay').textContent = item.priceL+'€'; }
+                        else { addToCart(name, item.price, false, false); }
+                    };
+                    card.innerHTML = `<div class="font-extrabold text-white text-lg leading-tight">${name}</div><div class="text-primary-400 font-bold">${item.hasVariants ? item.priceS+'/'+item.priceL+'€' : item.price.toFixed(2)+'€'}</div><div class="text-[10px] text-slate-500">Vorrat: ${item.hasVariants ? 'S:'+item.stockS+' L:'+item.stockL : item.stock}</div>`;
+                    grid.appendChild(card);
+                }
+            });
+        };
+
+        window.setView = (id) => {
+            currentView = id;
+            document.querySelectorAll('.view-section').forEach(v => v.classList.add('hidden'));
+            document.getElementById(id + 'View').classList.remove('hidden');
+            document.querySelectorAll('nav button').forEach(b => { b.classList.remove('bg-primary-600', 'text-white'); b.classList.add('text-slate-400'); });
+            const activeBtn = document.getElementById('nav-' + id);
+            if(activeBtn) { activeBtn.classList.replace('text-slate-400', 'text-white'); activeBtn.classList.add('bg-primary-600'); }
+            document.getElementById('mainHeader').classList.toggle('hidden', id === 'customer');
+            if(id === 'dashboard') updateDashboardStats();
+        };
+
+        window.chooseSize = (s) => {
+            const item = inventory[selectedProductForVar];
+            const name = s === 'small' ? selectedProductForVar + " (S)" : selectedProductForVar + " (L)";
+            const price = s === 'small' ? item.priceS : item.priceL;
+            addToCart(name, price, true, s === 'large', selectedProductForVar);
+            closeModal('sizeModal');
+        };
+
+        window.updateDashboardStats = () => {
+            const rev = orders.reduce((a,b) => a + b.total, 0);
+            const purchaseCost = parseFloat(document.getElementById('purchaseCostInput').value) || 0;
+            localStorage.setItem('purchase_cost', purchaseCost);
+            document.getElementById('statRevenue').textContent = rev.toFixed(2) + ' €';
+            document.getElementById('statProfit').textContent = (rev - purchaseCost).toFixed(2) + ' €';
+            document.getElementById('statCount').textContent = orders.length;
+        };
+
+        window.renderHistory = () => {
+            const l = document.getElementById('historyList'); l.innerHTML = '';
+            orders.sort((a,b) => (b.timestamp?.seconds||0)-(a.timestamp?.seconds||0)).forEach(o => {
+                const itemsHtml = o.items ? o.items.map(i => `<div class="flex justify-between text-xs text-slate-400 mt-1"><span>${i.count}x ${i.name}</span><span>${(i.price * i.count).toFixed(2)} €</span></div>`).join('') : '';
+                const div = document.createElement('div');
+                div.className = "bg-slate-800 border border-slate-700 p-4 rounded-2xl";
+                div.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <p class="font-black text-white text-lg">${o.total.toFixed(2)} €</p>
+                            <p class="text-[10px] text-primary-400 font-bold uppercase tracking-wider">${getPosName(o.pos)} • ${o.timestamp ? new Date(o.timestamp.seconds*1000).toLocaleString() : '...'}</p>
+                        </div>
+                        <button onclick="deleteOrder('${o.id}')" class="text-rose-500 p-2"><i data-lucide="rotate-ccw" class="w-5 h-5"></i></button>
+                    </div>
+                    <div class="border-t border-slate-700/50 pt-2">${itemsHtml}</div>
+                `;
+                l.appendChild(div);
+            });
+            document.getElementById('historyCount').textContent = orders.length + " Buchungen";
+            lucide.createIcons();
+        };
+
+        window.requirePin = (dest) => { pinDestination = dest; currentPin = ""; updatePinDots(); openModal('pinModal'); };
+        window.addPin = (n) => { if(currentPin.length < 4) { currentPin += n; updatePinDots(); if(currentPin === "5657") { closeModal('pinModal'); setView(pinDestination); } } };
+        function updatePinDots() { for(let i=1;i<=4;i++) document.getElementById('pinDot'+i).className = currentPin.length >= i ? "w-4 h-4 rounded-full bg-primary-500 border-primary-500" : "w-4 h-4 rounded-full border-2 border-slate-700"; }
+        window.clearPin = () => { currentPin = ""; updatePinDots(); };
+
+        window.saveProduct = async () => {
+            const n = document.getElementById('invName').value;
+            const isV = document.getElementById('invHasVar').checked;
+            const posVal = document.querySelector('input[name="invPos"]:checked').value;
+            const data = { hasVariants: isV, assignedPos: parseInt(posVal) };
+            if(isV) { data.priceS = parseFloat(document.getElementById('invPriceS').value); data.stockS = parseInt(document.getElementById('invStockS').value); data.priceL = parseFloat(document.getElementById('invPriceL').value); data.stockL = parseInt(document.getElementById('invStockL').value); }
+            else { data.price = parseFloat(document.getElementById('invPrice').value); data.stock = parseInt(document.getElementById('invStock').value); }
+            await setDoc(doc(db, PATH, 'inventory', n), data); resetForm();
+        };
+
+        window.renderInventoryList = () => {
+            const l = document.getElementById('inventoryList'); l.innerHTML = '';
+            Object.keys(inventory).sort().forEach(n => {
+                const item = inventory[n];
+                const totalValue = item.hasVariants ? (item.stockS * item.priceS + item.stockL * item.priceL) : (item.stock * item.price);
+                const d = document.createElement('div'); 
+                d.className = "p-4 bg-slate-800 rounded-2xl flex justify-between items-center border border-slate-700/50";
+                d.innerHTML = `
+                    <div class="flex-grow">
+                        <p class="font-bold text-white">${n}</p>
+                        <p class="text-[10px] text-slate-400 uppercase tracking-widest font-bold">
+                            ${item.hasVariants ? `S: ${item.stockS}x (${item.priceS}€) | L: ${item.stockL}x (${item.priceL}€)` : `${item.stock}x (${item.price}€)`}
+                        </p>
+                    </div>
+                    <div class="text-right mr-4">
+                        <p class="text-xs text-primary-400 font-bold">Wert</p>
+                        <p class="text-sm font-black text-white">${totalValue.toFixed(2)}€</p>
+                    </div>
+                    <div class="flex gap-1">
+                        <button onclick="editProduct('${n}')" class="p-2 text-sky-400"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                        <button onclick="deleteProduct('${n}')" class="p-2 text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>`;
+                l.appendChild(d);
+            });
+            lucide.createIcons();
+        };
+
+        window.editProduct = (n) => {
+            const item = inventory[n];
+            document.getElementById('invName').value = n;
+            document.getElementById('invHasVar').checked = item.hasVariants;
+            toggleInvInputs();
+            if(item.hasVariants) { document.getElementById('invPriceS').value = item.priceS; document.getElementById('invStockS').value = item.stockS; document.getElementById('invPriceL').value = item.priceL; document.getElementById('invStockL').value = item.stockL; }
+            else { document.getElementById('invPrice').value = item.price; document.getElementById('invStock').value = item.stock; }
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+            window.scrollTo({top: 0, behavior: 'smooth'});
+        };
+
+        window.deleteProduct = async (n) => { showConfirm('Löschen?', `${n} wirklich aus dem Inventar entfernen?`, async () => { await deleteDoc(doc(db, PATH, 'inventory', n)); }); };
+        window.toggleInvInputs = () => { const v = document.getElementById('invHasVar').checked; document.getElementById('invVarInputs').classList.toggle('hidden', !v); document.getElementById('invSingleInputs').classList.toggle('hidden', v); };
+        window.resetForm = () => { document.getElementById('invName').value = ""; document.getElementById('invPrice').value = ""; document.getElementById('invStock').value = ""; document.getElementById('invHasVar').checked = false; toggleInvInputs(); document.getElementById('cancelEditBtn').classList.add('hidden'); };
+        window.openModal = (id) => { const m = document.getElementById(id); m.classList.remove('hidden'); setTimeout(() => m.classList.remove('opacity-0'), 10); };
+        window.closeModal = (id) => { const m = document.getElementById(id); m.classList.add('opacity-0'); setTimeout(() => m.classList.add('hidden'), 200); };
+        window.toast = (m) => { const t = document.getElementById('toast'); document.getElementById('toastMsg').textContent = m; t.classList.remove('translate-x-[150%]'); setTimeout(() => t.classList.add('translate-x-[150%]'), 3000); };
+        window.showConfirm = (title, msg, action) => {
+            document.getElementById('confTitle').textContent = title; document.getElementById('confMsg').textContent = msg;
+            const btn = document.getElementById('confActionBtn'); btn.onclick = () => { action(); closeModal('confirmModal'); };
+            openModal('confirmModal');
+        };
+
+        window.resetApp = async () => {
+            // Delete all orders
+            orders.forEach(async o => await deleteDoc(doc(db, PATH, 'orders', o.id)));
+            // Delete inventory
+            Object.keys(inventory).forEach(async n => await deleteDoc(doc(db, PATH, 'inventory', n)));
+            toast("System zurückgesetzt.");
+        };
+
+        function startScreensaverTimer() {
+            const saver = document.getElementById('screensaver');
+            const reset = () => { idleTimer = 0; if(!saver.classList.contains('hidden')) { saver.classList.add('opacity-0'); setTimeout(() => saver.classList.add('hidden'), 500); } };
+            ['mousedown', 'mousemove', 'touchstart', 'keydown'].forEach(e => window.addEventListener(e, reset));
+            setInterval(() => { 
+                idleTimer++; 
+                if(idleTimer >= 10 && currentView !== 'customer' && currentView !== 'customer-select' && currentView !== 'settings') { 
+                    if(saver.classList.contains('hidden')) { 
+                        saver.classList.remove('hidden'); 
+                        setTimeout(() => saver.classList.remove('opacity-0'), 10); 
+                    } 
+                } 
+            }, 1000);
+        }
+
+        init();
+        lucide.createIcons();
+    </script>
+</body>
+</html>
